@@ -44,7 +44,7 @@ class GPT(nn.Module):
 
         self.decoder = nn.Sequential(
             *(
-                Decoder(self.num_heads, self.emb_size, self.head_size, self.max_seq_len)
+                Decoder(self.num_heads, self.emb_size, self.head_size, self.max_seq_len, self.dropout)
                 for _ in range(self.num_layers)
             )
         )
