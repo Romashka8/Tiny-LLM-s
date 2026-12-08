@@ -18,10 +18,9 @@ class HeadAttention(torch.nn.Module):
         self.w_q = nn.Linear(emb_size, head_size, bias=True)
         self.w_v = nn.Linear(emb_size, head_size, bias=True)
 
-        self.mask_l = torch.tril(torch.ones(self.max_seq_len, self.max_seq_len))
-        self.mask_u = torch.triu(
-            torch.ones(self.max_seq_len, self.max_seq_len) * float("-inf")
-        )
+        self.register_buffer("mask_l",
+                             torch.tril(torch.ones(self.max_seq_len, self.max_seq_len)),
+                             persistent=False)
 
     def forward(self, x):
         query = self.w_q(x)
@@ -33,7 +32,6 @@ class HeadAttention(torch.nn.Module):
 
         seq_len = x.shape[1]
         mask_l_ = self.mask_l[:seq_len, :seq_len]
-        mask_u_ = self.mask_u[:seq_len, :seq_len]
 
         attention = attention.masked_fill(mask_l_ == 0, float("-inf"))
         attention = attention.softmax(-1)
