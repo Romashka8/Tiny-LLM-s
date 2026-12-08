@@ -15,7 +15,7 @@ class PositionalEmbeddings(nn.Module):
         self.embedding = nn.Embedding(self.max_seq_len, self.emb_size)
 
     def forward(self, seq_len: int):
-        idx = torch.arange(seq_len)
+        idx = torch.arange(seq_len, device=self.embedding.weight.device)
         return self.embedding(idx)
 
 
