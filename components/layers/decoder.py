@@ -4,8 +4,8 @@ import torch
 import torch.nn as nn
 import numpy as np
 
-from attention import MultiHeadAttention
-from feed_forward_net import FeedForward
+from .attention import MultiHeadAttention
+from .feed_forward_net import FeedForward
 
 # --------------------------------------------------------------------------------------
 
