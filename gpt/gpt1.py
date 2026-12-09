@@ -1,5 +1,4 @@
 # --------------------------------------------------------------------------------------
-# UPD: Device нигде не использовал - надо поправить
 
 from components.embeddings.simple_embedding import TokenEmbeddings
 from components.embeddings.simple_pos_embedding import PositionalEmbeddings
@@ -8,8 +7,12 @@ from components.tokenizers.BPE_optimized import BPE
 
 from components.layers.decoder import Decoder
 
+from tqdm.auto import tqdm
+
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
+from torch.optim import Adam
 
 # --------------------------------------------------------------------------------------
 
@@ -37,19 +40,29 @@ class GPT(nn.Module):
         self.dropout = dropout
         self.device = device
 
-        self.token_emb = TokenEmbeddings(self.vocab_size, self.emb_size)
-        self.position_emb = PositionalEmbeddings(self.max_seq_len, self.emb_size)
+        self.token_emb = TokenEmbeddings(self.vocab_size, self.emb_size).to(self.device)
+        self.position_emb = PositionalEmbeddings(self.max_seq_len, self.emb_size).to(
+            self.device
+        )
 
-        self.dropout_layer = nn.Dropout(self.dropout)
+        self.dropout_layer = nn.Dropout(self.dropout).to(self.device)
 
         self.decoder = nn.Sequential(
             *(
-                Decoder(self.num_heads, self.emb_size, self.head_size, self.max_seq_len, self.dropout)
+                Decoder(
+                    self.num_heads,
+                    self.emb_size,
+                    self.head_size,
+                    self.max_seq_len,
+                    self.dropout,
+                )
                 for _ in range(self.num_layers)
             )
-        )
+        ).to(self.device)
 
-        self.linear = nn.Linear(self.emb_size, self.vocab_size, bias=True)
+        self.linear = nn.Linear(self.emb_size, self.vocab_size, bias=True).to(
+            self.device
+        )
 
     def forward(self, x):
         emb_tokens = self.token_emb(x)
@@ -86,7 +99,6 @@ class GPT(nn.Module):
                 cumulative_probs = torch.cumsum(sorted_probs, dim=-1)
                 sorted_mask = cumulative_probs > top_p
                 # Оставим самый вероятный токен
-                # sorted_mask[:, 0] = False - версии торча
                 sorted_mask[:, 0] = 0
                 mask = torch.zeros_like(sorted_mask)
                 mask.scatter_(dim=-1, index=sorted_indices, src=sorted_mask)
@@ -101,6 +113,88 @@ class GPT(nn.Module):
             x = torch.cat([x, next_token], dim=1)
 
         return x
+
+    def fit(
+        self,
+        train_loader: DataLoader,
+        valid_loader: DataLoader,
+        num_epoch: int,
+        learning_rate: float,
+    ):
+        self.to(self.device)
+
+        optimizer = Adam(self.parameters(), lr=learning_rate)
+        criterion = nn.CrossEntropyLoss()
+
+        self.train_losses = []
+        self.valid_losses = []
+
+        epochs = tqdm(range(num_epoch), desc="Epochs")
+
+        for epoch in epochs:
+            # TRAIN
+            self.train()
+            train_losses = []
+
+            train_progress = tqdm(
+                train_loader, desc=f"Train {epoch + 1}/{num_epoch}", leave=False
+            )
+
+            for inputs, targets in train_progress:
+                inputs = inputs.to(self.device)
+                targets = targets.to(self.device)
+
+                logits = self(inputs)
+                logits = logits.reshape(-1, self.vocab_size)
+                targets = targets.reshape(-1)
+
+                batch_loss = criterion(logits, targets)
+
+                optimizer.zero_grad()
+                batch_loss.backward()
+                optimizer.step()
+
+                train_losses.append(batch_loss.item())
+
+                train_progress.set_postfix(
+                    loss=f"{sum(train_losses) / len(train_losses):.4f}"
+                )
+
+            # VALIDATION
+            self.eval()
+            valid_losses = []
+
+            valid_progress = tqdm(
+                valid_loader, desc=f"Valid {epoch + 1}/{num_epoch}", leave=False
+            )
+
+            with torch.no_grad():
+                for inputs, targets in valid_progress:
+                    inputs = inputs.to(self.device)
+                    targets = targets.to(self.device)
+
+                    logits = self(inputs)
+                    logits = logits.reshape(-1, self.vocab_size)
+                    targets = targets.reshape(-1)
+
+                    batch_loss = criterion(logits, targets)
+                    valid_losses.append(batch_loss.item())
+
+                    valid_progress.set_postfix(
+                        loss=f"{sum(valid_losses) / len(valid_losses):.4f}"
+                    )
+
+            train_mean = sum(train_losses) / len(train_losses)
+            valid_mean = sum(valid_losses) / len(valid_losses)
+
+            self.train_losses.append(train_mean)
+            self.valid_losses.append(valid_mean)
+
+            epochs.set_postfix(
+                train_loss=f"{train_mean:.4f}", valid_loss=f"{valid_mean:.4f}"
+            )
+
+        return self
 
     def save(self, path):
         torch.save(
