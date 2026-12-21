@@ -9,6 +9,8 @@ from components.layers.decoder import Decoder
 
 from tqdm.auto import tqdm
 
+from pathlib import Path
+
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -120,6 +122,7 @@ class GPT(nn.Module):
         valid_loader: DataLoader,
         num_epoch: int,
         learning_rate: float,
+        CKPT_DIR: Path
     ):
         self.to(self.device)
 
@@ -193,6 +196,10 @@ class GPT(nn.Module):
             epochs.set_postfix(
                 train_loss=f"{train_mean:.4f}", valid_loss=f"{valid_mean:.4f}"
             )
+
+            if valid_mean < best_val_loss:
+                best_val_loss = valid_mean
+                self.save(str(CKPT_DIR / "best_gpt.pt"))
 
         return self
 
