@@ -176,7 +176,9 @@ class BPE:
         for char in self._prefix:
             self._prefix[char].sort(key=len, reverse=True)
 
-        return self.alph
+        print('BPE fitted! Returned self.')
+        
+        return self
 
     def encode(self, text: str) -> list:
         encoded = []
