@@ -132,6 +132,8 @@ class GPT(nn.Module):
         self.train_losses = []
         self.valid_losses = []
 
+        best_val_loss = float("inf")
+
         epochs = tqdm(range(num_epoch), desc="Epochs")
 
         for epoch in epochs:
